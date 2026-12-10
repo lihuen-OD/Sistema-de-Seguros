@@ -292,6 +292,9 @@ describe('Assets API', () => {
       assetType: 'camioneta',
       status: 'vendido',
       metadata: { plate: 'AB123CD', chassisNumber: 'CH-001', engineNumber: 'MT-001' },
+      brand: 'Toyota',
+      model: 'Hilux SRV',
+      serialNumber: null,
       fixedAssetCode: 'BU-01',
       fixedAsset: { code: 'BU-01', name: 'Rodados' },
     }
@@ -311,9 +314,17 @@ describe('Assets API', () => {
         status: 'vendido',
         assetType: 'camioneta',
         plate: 'AB123CD',
+        brand: 'Toyota',
+        model: 'Hilux SRV',
+        serialNumber: null,
+        // Solo claves identificatorias: engineNumber se busca pero no viaja.
+        metadata: { plate: 'AB123CD', chassisNumber: 'CH-001' },
         fixedAssetCode: 'BU-01',
         fixedAssetName: 'Rodados',
       }])
+      expect(db.asset.findMany.mock.calls[0][0].select).toEqual(expect.objectContaining({
+        brand: true, model: true, serialNumber: true,
+      }))
       expect(db.asset.findMany).toHaveBeenCalledWith(expect.objectContaining({
         take: 20,
         where: expect.objectContaining({
@@ -336,6 +347,24 @@ describe('Assets API', () => {
         { fixedAsset: { is: { code: { contains: 'hilux', mode: 'insensitive' } } } },
         { fixedAsset: { is: { name: { contains: 'hilux', mode: 'insensitive' } } } },
       ]))
+    })
+
+    it('omits non-identifying and blank metadata values from search results', async () => {
+      db.asset.findMany.mockResolvedValue([{
+        ...searchAsset,
+        assetType: 'Establecimiento',
+        metadata: { locality: 'Lobos', province: '  ', surfaceHa: 120, buildings: [{ name: 'Galpón' }] },
+        brand: null,
+        model: null,
+      }])
+
+      const res = await request(app)
+        .get('/api/v1/assets/search')
+        .set('Authorization', `Bearer ${adminToken()}`)
+
+      expect(res.status).toBe(200)
+      expect(res.body.data[0].metadata).toEqual({ locality: 'Lobos' })
+      expect(res.body.data[0].plate).toBeNull()
     })
 
     it('rejects limits greater than 50 through query validation', async () => {
