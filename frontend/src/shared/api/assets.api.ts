@@ -52,6 +52,11 @@ export interface AssetSearchResult {
   status: AssetStatus
   assetType: string
   plate: string | null
+  brand: string | null
+  model: string | null
+  serialNumber: string | null
+  /** Solo claves identificatorias (patente, chasis, dirección, localidad…) — ver asset-search.ts. */
+  metadata: Record<string, string>
   fixedAssetCode: string | null
   fixedAssetName: string | null
 }

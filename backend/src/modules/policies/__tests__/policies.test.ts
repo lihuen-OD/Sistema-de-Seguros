@@ -410,9 +410,20 @@ describe('Policies API', () => {
     it('uses limit 20 by default and returns only the lightweight contract', async () => {
       db.policy.findMany.mockResolvedValueOnce([searchPolicy])
 
-      const res = await request(app)
-        .get('/api/v1/policies/search')
-        .set('Authorization', `Bearer ${adminToken()}`)
+      // El estado se calcula contra "hoy": se fija una fecha a mitad de la
+      // vigencia (END_DATE 2026-12-31) para que el fixture siga "vigente" y el
+      // test no dependa del día en que corre la suite. Solo se falsea la fecha;
+      // los timers que usa supertest siguen siendo reales.
+      jest.useFakeTimers({ doNotFake: ['setTimeout', 'clearTimeout', 'setImmediate', 'clearImmediate', 'nextTick', 'queueMicrotask'] })
+      jest.setSystemTime(new Date('2026-06-15T12:00:00Z'))
+      let res: Awaited<ReturnType<ReturnType<typeof request>['get']>>
+      try {
+        res = await request(app)
+          .get('/api/v1/policies/search')
+          .set('Authorization', `Bearer ${adminToken()}`)
+      } finally {
+        jest.useRealTimers()
+      }
 
       expect(res.status).toBe(200)
       expect(db.policy.findMany.mock.calls[0][0].take).toBe(20)

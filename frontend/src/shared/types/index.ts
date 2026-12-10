@@ -405,6 +405,7 @@ export interface PolicyAsset {
   metadata?: Record<string, unknown> | null
   brand?: string | null
   model?: string | null
+  serialNumber?: string | null
   // Centro(s) de costo del activo (no de la línea de cobertura) — un activo
   // puede repartirse entre varios por %, ver Asset.allocations.
   costCenters?: { name: string; code: string | null; percentage: number }[]

@@ -1,5 +1,6 @@
 import type { AssetCategory, Silo } from '../types'
 import { CATEGORY_LABEL } from '../constants/asset-categories'
+import { assetInternalCode } from './assetCode'
 
 // Subconjunto de campos de formulario que buildMetadata necesita — tanto
 // AssetNewPage como AssetEditPage tienen estos mismos campos (con más nombres
@@ -240,4 +241,119 @@ export function buildAssetLabel(asset: AssetLabelInput): string {
   const diff = buildAssetDifferentiator(asset.assetType, asset.metadata, { brand: asset.brand, model: asset.model })
   const label = diff ? `${asset.name} — ${diff}` : asset.name
   return asset.fixedAssetName ? `${label} · ${asset.fixedAssetName}` : label
+}
+
+// ── Identificadores para selectores ──────────────────────────────────────────
+// A diferencia de buildAssetDifferentiator (un solo dato, para un label de una
+// línea), devuelve hasta MAX_IDENTIFIERS datos reales del activo para
+// mostrarlos DEBAJO del nombre (selector de activos de las pólizas). Reglas:
+// - solo valores realmente cargados (nunca vacíos ni inventados);
+// - prioridad según la categoría (misma clasificación que buildMetadata);
+// - se omite lo que ya figura en el nombre (ej. la patente en "Hilux AB123CD"),
+//   salvo que no quede ningún otro dato real;
+// - sin identificadores reales → Bien de Uso; código interno como último recurso.
+// Prioridades ajustadas con la carga real de producción (2026-12): vehículos
+// tienen patente/marca/modelo/chasis casi siempre; maquinaria e implementos,
+// marca/serie/patente; inmuebles, casi nada (por eso el fallback).
+
+export interface AssetIdentifierInput {
+  id: string
+  name: string
+  code: string | null
+  assetType: string
+  metadata?: Record<string, unknown> | null
+  brand?: string | null
+  model?: string | null
+  serialNumber?: string | null
+  fixedAssetCode?: string | null
+  fixedAssetName?: string | null
+}
+
+const MAX_IDENTIFIERS = 3
+// Por debajo de este largo, "aparece en el nombre" da falsos positivos
+// (un modelo "A" o "1" está contenido en casi cualquier nombre).
+const MIN_DEDUP_LENGTH = 3
+const MACHINERY_WITH_SERIAL = [...HEAVY_MACHINERY_TYPES, 'implemento']
+
+function compact(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9áéíóúüñ]/g, '')
+}
+
+function cleanText(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  return trimmed || null
+}
+
+export function buildAssetIdentifiers(asset: AssetIdentifierInput): string[] {
+  const meta = asset.metadata ?? {}
+  const metaText = (key: string) => cleanText(meta[key])
+  const nameKey = compact(asset.name)
+  const inName = (value: string) => {
+    const key = compact(value)
+    return key.length >= MIN_DEDUP_LENGTH && nameKey.includes(key)
+  }
+
+  const brand = cleanText(asset.brand)
+  const model = cleanText(asset.model)
+  const serial = cleanText(asset.serialNumber)
+  const plate = metaText('plate')
+  const chassis = metaText('chassisNumber')
+
+  // [texto mostrado, valor contra el que se compara con el nombre]
+  const candidates: [string, string][] = []
+  const add = (value: string | null, prefix = '') => { if (value) candidates.push([`${prefix}${value}`, value]) }
+  // Marca y modelo se evalúan por separado: "TRACTOR CASE FARMAL 130" ya dice
+  // la marca, pero el modelo sigue siendo un dato útil.
+  const addBrandModel = () => {
+    const parts = [brand, model].filter((p): p is string => !!p)
+    const visible = parts.filter((p) => !inName(p))
+    if (visible.length > 0) candidates.push([visible.join(' '), visible.join(' ')])
+    else if (parts.length > 0) candidates.push([parts.join(' '), parts.join(' ')])
+  }
+
+  const category = resolveAssetCategory(asset.assetType)
+  if (category && VEHICLE_TYPES.includes(category)) {
+    add(plate, 'Patente ')
+    addBrandModel()
+    // El chasis solo suma si la patente falta o ya está en el nombre.
+    if (!plate || inName(plate)) add(chassis, 'Chasis ')
+  } else if (category && MACHINERY_WITH_SERIAL.includes(category)) {
+    addBrandModel()
+    add(serial, 'Serie ')
+    add(plate, 'Patente ')
+  } else if (category === 'equipo' || category === 'maquinaria' || category === 'infraestructura') {
+    add(serial, 'Serie ')
+    addBrandModel()
+    add(metaText('technicalSpec'))
+  } else if (category === 'edificio') {
+    add(metaText('address'))
+  } else if (category === 'establecimiento' || category === 'campo_terreno') {
+    add([metaText('locality'), metaText('province')].filter(Boolean).join(', ') || null)
+    add(metaText('cadastralReference'), 'Catastro ')
+  } else if (category === 'carga_animal') {
+    // Carga animal: marca/modelo = especie/raza (ver AssetNewPage).
+    add(brand)
+    add(model)
+  } else {
+    add(serial, 'Serie ')
+    addBrandModel()
+    add(plate, 'Patente ')
+  }
+
+  const unique = candidates.filter(([text], i) => candidates.findIndex(([t]) => t === text) === i)
+  const notInName = unique.filter(([, value]) => !inName(value))
+  if (notInName.length > 0) return notInName.slice(0, MAX_IDENTIFIERS).map(([text]) => text)
+
+  const fixedAssetCode = cleanText(asset.fixedAssetCode)
+  const fixedAssetName = cleanText(asset.fixedAssetName)
+  if (fixedAssetCode || fixedAssetName) {
+    const fixedAsset = [fixedAssetCode && `Bien de uso ${fixedAssetCode}`, fixedAssetName && !inName(fixedAssetName) ? fixedAssetName : null]
+      .filter((p): p is string => !!p)
+    if (fixedAsset.length > 0) return fixedAsset
+  }
+  // Datos reales que ya figuran en el nombre: mejor repetirlos que mostrar un
+  // código autogenerado, que no identifica el activo a simple vista.
+  if (unique.length > 0) return unique.slice(0, MAX_IDENTIFIERS).map(([text]) => text)
+  return [assetInternalCode({ id: asset.id, code: asset.code })]
 }

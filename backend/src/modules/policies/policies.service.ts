@@ -90,7 +90,9 @@ const COVERAGE_DETAIL_INCLUDE = {
   asset: {
     select: {
       id: true, code: true, name: true, assetType: true, status: true, fixedAssetCode: true,
-      metadata: true, brand: true, model: true,
+      // serialNumber: el selector de activos de Editar Póliza muestra los
+      // mismos identificadores que la búsqueda (ver PolicyAssetRemoteSelect).
+      metadata: true, brand: true, model: true, serialNumber: true,
       fixedAsset: { select: { id: true, code: true, name: true } },
       allocations: { select: { percentage: true, costCenter: { select: { id: true, code: true, name: true } } } },
     },
