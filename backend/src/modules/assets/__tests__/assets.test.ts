@@ -292,6 +292,9 @@ describe('Assets API', () => {
       assetType: 'camioneta',
       status: 'vendido',
       metadata: { plate: 'AB123CD', chassisNumber: 'CH-001', engineNumber: 'MT-001' },
+      brand: 'Toyota',
+      model: 'Hilux SRV',
+      serialNumber: null,
       fixedAssetCode: 'BU-01',
       fixedAsset: { code: 'BU-01', name: 'Rodados' },
     }
@@ -311,9 +314,17 @@ describe('Assets API', () => {
         status: 'vendido',
         assetType: 'camioneta',
         plate: 'AB123CD',
+        brand: 'Toyota',
+        model: 'Hilux SRV',
+        serialNumber: null,
+        // Solo claves identificatorias: engineNumber se busca pero no viaja.
+        metadata: { plate: 'AB123CD', chassisNumber: 'CH-001' },
         fixedAssetCode: 'BU-01',
         fixedAssetName: 'Rodados',
       }])
+      expect(db.asset.findMany.mock.calls[0][0].select).toEqual(expect.objectContaining({
+        brand: true, model: true, serialNumber: true,
+      }))
       expect(db.asset.findMany).toHaveBeenCalledWith(expect.objectContaining({
         take: 20,
         where: expect.objectContaining({
@@ -336,6 +347,24 @@ describe('Assets API', () => {
         { fixedAsset: { is: { code: { contains: 'hilux', mode: 'insensitive' } } } },
         { fixedAsset: { is: { name: { contains: 'hilux', mode: 'insensitive' } } } },
       ]))
+    })
+
+    it('omits non-identifying and blank metadata values from search results', async () => {
+      db.asset.findMany.mockResolvedValue([{
+        ...searchAsset,
+        assetType: 'Establecimiento',
+        metadata: { locality: 'Lobos', province: '  ', surfaceHa: 120, buildings: [{ name: 'Galpón' }] },
+        brand: null,
+        model: null,
+      }])
+
+      const res = await request(app)
+        .get('/api/v1/assets/search')
+        .set('Authorization', `Bearer ${adminToken()}`)
+
+      expect(res.status).toBe(200)
+      expect(res.body.data[0].metadata).toEqual({ locality: 'Lobos' })
+      expect(res.body.data[0].plate).toBeNull()
     })
 
     it('rejects limits greater than 50 through query validation', async () => {
@@ -908,6 +937,47 @@ describe('Assets API', () => {
 
       expect(res.status).toBe(200)
       expect(deleteFromCloudinary).not.toHaveBeenCalled()
+      expect(db.asset.delete).toHaveBeenCalledWith({ where: { id: ASSET_ID } })
+    })
+
+    // Preservación del histórico de proyecciones: el cascade de
+    // AssetRenewalProjectionOverride borraría importes ARS / % anteriores y
+    // la trazabilidad de conversión — el borrado físico se rechaza antes.
+    it('returns 409 ASSET_HAS_RENEWAL_PROJECTION_HISTORY and never deletes when the asset has projection overrides', async () => {
+      db.asset.findUnique.mockResolvedValue({
+        id: ASSET_ID,
+        _count: { pledges: 0, renewalProjectionOverrides: 2 },
+        attachments: [{ cloudinaryPublicId: 'asset-file-1' }],
+        insuranceAudits: [],
+      })
+
+      const res = await request(app)
+        .delete(`/api/v1/assets/${ASSET_ID}`)
+        .set('Authorization', `Bearer ${adminToken()}`)
+
+      expect(res.status).toBe(409)
+      expect(res.body.error.code).toBe('ASSET_HAS_RENEWAL_PROJECTION_HISTORY')
+      expect(db.asset.delete).not.toHaveBeenCalled()
+      expect(db.$transaction).not.toHaveBeenCalled()
+      // Se rechaza ANTES de tocar Cloudinary — no quedan adjuntos huérfanos.
+      expect(deleteFromCloudinary).not.toHaveBeenCalled()
+    })
+
+    it('counts renewal projection overrides in the pre-delete check and deletes normally when there are none', async () => {
+      db.asset.findUnique.mockResolvedValue({
+        id: ASSET_ID,
+        _count: { pledges: 0, renewalProjectionOverrides: 0 },
+        attachments: [],
+        insuranceAudits: [],
+      })
+      db.asset.delete.mockResolvedValue({ id: ASSET_ID })
+
+      const res = await request(app)
+        .delete(`/api/v1/assets/${ASSET_ID}`)
+        .set('Authorization', `Bearer ${adminToken()}`)
+
+      expect(res.status).toBe(200)
+      expect(db.asset.findUnique.mock.calls[0][0].select._count).toEqual({ select: { pledges: true, renewalProjectionOverrides: true } })
       expect(db.asset.delete).toHaveBeenCalledWith({ where: { id: ASSET_ID } })
     })
 

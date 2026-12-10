@@ -192,6 +192,9 @@ describe('GET /api/v1/search', () => {
         status: 'activo',
         assetType: 'camioneta',
         plate: 'AB 123 CD',
+        serialNumber: 'SER-1',
+        // Mismo contrato que el selector de activos: solo metadata identificatoria.
+        metadata: { plate: 'AB 123 CD', chassisNumber: 'CH-001' },
         fixedAssetCode: 'BU-01',
         fixedAssetName: 'Rodados',
       }])

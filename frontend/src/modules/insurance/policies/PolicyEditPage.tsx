@@ -15,6 +15,7 @@ import {
 } from '../../../shared/components/forms/FormSection'
 import { EmptyState } from '../../../shared/components/empty-states/EmptyState'
 import { PolicyAssetRemoteSelect } from './PolicyAssetRemoteSelect'
+import { policyAssetToOption, type PolicyAssetOption } from './policyAssetOption'
 import { ProducerRemoteSelect } from '../../../shared/components/forms/ProducerRemoteSelect'
 import { PolicyAttachmentsSection } from './PolicyAttachmentsSection'
 import { DeactivateCoverageModal } from './DeactivateCoverageModal'
@@ -191,9 +192,11 @@ function PolicyEditForm({
   const [errors, setErrors] = useState<Partial<Record<keyof PolicyForm, string>>>({})
   const [lines, setLines] = useState<CoverageLineForm[]>(() => (policy.coverages ?? []).map(coverageToLine))
   const [lineErrors, setLineErrors] = useState<Record<string, LineErrors>>({})
-  const [selectedAssetNames, setSelectedAssetNames] = useState<Record<string, string>>(() =>
+  // Activo completo por id (no solo el nombre): el selector rearma con él la
+  // fila con sus identificadores, y el título de la línea usa su nombre.
+  const [selectedAssets, setSelectedAssets] = useState<Record<string, PolicyAssetOption>>(() =>
     Object.fromEntries((policy.coverages ?? []).flatMap((coverage) =>
-      coverage.asset ? [[coverage.asset.id, coverage.asset.name]] : [],
+      coverage.asset ? [[coverage.asset.id, policyAssetToOption(coverage.asset)]] : [],
     )),
   )
   // Línea persistida sobre la que se abrió el modal de baja histórica —
@@ -442,10 +445,8 @@ function PolicyEditForm({
                 : null
             const isAP = line.coverageTypes.length > 0 && line.insuranceType.toLowerCase().includes('personal')
             const showBeneficiaryField = isAP && line.association === 'sin_activo'
-            const persistedAsset = line.coverageId
-              ? (policy.coverages ?? []).find((coverage) => coverage.id === line.coverageId)?.asset
-              : undefined
-            const selectedAssetName = selectedAssetNames[line.assetId] ?? persistedAsset?.name
+            const selectedAsset = line.assetId ? selectedAssets[line.assetId] : undefined
+            const selectedAssetName = selectedAsset?.name
             const isAssetLocked = !!line.coverageId && line.attachmentsCount > 0
             // Baja YA efectiva (no solo programada) — la línea es historial:
             // todos sus campos quedan de solo lectura. Mismo criterio que
@@ -537,17 +538,10 @@ function PolicyEditForm({
                         <PolicyAssetRemoteSelect
                           value={line.assetId}
                           usedAssetIds={usedAssetIds}
-                          initialOption={line.assetId && selectedAssetName
-                            ? {
-                                id: line.assetId,
-                                name: selectedAssetName,
-                                code: persistedAsset?.internalCode ?? null,
-                                status: persistedAsset?.status,
-                              }
-                            : undefined}
-                          onChange={(assetId, assetName) => {
-                            if (assetId && assetName) {
-                              setSelectedAssetNames((current) => ({ ...current, [assetId]: assetName }))
+                          initialOption={selectedAsset}
+                          onChange={(assetId, asset) => {
+                            if (assetId && asset) {
+                              setSelectedAssets((current) => ({ ...current, [assetId]: asset }))
                             }
                             updateLine(line.formId, { assetId })
                           }}

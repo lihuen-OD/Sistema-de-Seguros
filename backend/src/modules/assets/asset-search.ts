@@ -88,11 +88,31 @@ export const ASSET_SEARCH_SELECT = {
   assetType: true,
   status: true,
   metadata: true,
+  // Identificadores reales que el selector de pólizas muestra debajo del
+  // nombre (ver buildAssetIdentifiers en el frontend). Columnas escalares
+  // chicas: no agregan joins ni cambian el costo de la búsqueda.
+  brand: true,
+  model: true,
+  serialNumber: true,
   fixedAssetCode: true,
   fixedAsset: { select: { code: true, name: true } },
 } satisfies Prisma.AssetSelect
 
 type AssetSearchRow = Prisma.AssetGetPayload<{ select: typeof ASSET_SEARCH_SELECT }>
+
+// Solo las claves de metadata que identifican al activo a simple vista. Se
+// omite el resto del JSON (edificaciones, silos, superficies…) para no
+// engordar cada fila del selector ni del buscador global.
+const IDENTIFIER_METADATA_KEYS = ['plate', 'chassisNumber', 'address', 'locality', 'province', 'cadastralReference', 'technicalSpec'] as const
+
+function pickIdentifierMetadata(metadata: Record<string, unknown>): Record<string, string> {
+  const picked: Record<string, string> = {}
+  for (const key of IDENTIFIER_METADATA_KEYS) {
+    const value = metadata[key]
+    if (typeof value === 'string' && value.trim()) picked[key] = value
+  }
+  return picked
+}
 
 export function mapAssetSearchResult(asset: AssetSearchRow) {
   const metadata = metadataRecord(asset.metadata)
@@ -103,6 +123,10 @@ export function mapAssetSearchResult(asset: AssetSearchRow) {
     status: asset.status,
     assetType: asset.assetType,
     plate: typeof metadata.plate === 'string' ? metadata.plate : null,
+    brand: asset.brand,
+    model: asset.model,
+    serialNumber: asset.serialNumber,
+    metadata: pickIdentifierMetadata(metadata),
     fixedAssetCode: asset.fixedAsset?.code ?? asset.fixedAssetCode,
     fixedAssetName: asset.fixedAsset?.name ?? null,
   }

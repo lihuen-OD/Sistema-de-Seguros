@@ -16,6 +16,7 @@ interface BackendPolicyAsset {
   metadata?: Record<string, unknown> | null
   brand?: string | null
   model?: string | null
+  serialNumber?: string | null
   fixedAsset?: { id: string; code: string | null; name: string } | null
   allocations?: { percentage: number; costCenter: { id: string; code: string | null; name: string } | null }[]
 }
@@ -158,6 +159,7 @@ function mapPolicyAsset(a: BackendPolicyAsset): PolicyAsset {
     metadata: a.metadata ?? null,
     brand: a.brand ?? null,
     model: a.model ?? null,
+    serialNumber: a.serialNumber ?? null,
     costCenters: (a.allocations ?? [])
       .filter((alloc) => !!alloc.costCenter)
       .map((alloc) => ({ name: alloc.costCenter!.name, code: alloc.costCenter!.code, percentage: alloc.percentage })),
