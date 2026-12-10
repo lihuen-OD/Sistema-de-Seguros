@@ -14,6 +14,7 @@ import {
   FormTextarea,
 } from '../../../shared/components/forms/FormSection'
 import { PolicyAssetRemoteSelect } from './PolicyAssetRemoteSelect'
+import type { PolicyAssetOption } from './policyAssetOption'
 import { ProducerRemoteSelect } from '../../../shared/components/forms/ProducerRemoteSelect'
 import {
   AddAttachmentModal,
@@ -202,7 +203,7 @@ export default function PolicyNewPage() {
   const [lineErrors, setLineErrors] = useState<Record<string, LineErrors>>({})
   const [attachmentDraftsByLine, setAttachmentDraftsByLine] = useState<Record<string, PolicyAttachmentDraft[]>>({})
   const [attachModalLineId, setAttachModalLineId] = useState<string | null>(null)
-  const [selectedAssetNames, setSelectedAssetNames] = useState<Record<string, string>>({})
+  const [selectedAssets, setSelectedAssets] = useState<Record<string, PolicyAssetOption>>({})
 
   const { data: companies = [] } = useQuery(companyQueries.list())
   const { data: costCenters = [] } = useQuery(costCenterQueries.list())
@@ -411,7 +412,8 @@ export default function PolicyNewPage() {
             const isAP = line.coverageTypes.length > 0 && line.insuranceType.toLowerCase().includes('personal')
             const showBeneficiaryField = isAP && line.association === 'sin_activo'
             const drafts = attachmentDraftsByLine[line.id] ?? []
-            const selectedAssetName = selectedAssetNames[line.assetId]
+            const selectedAsset = line.assetId ? selectedAssets[line.assetId] : undefined
+            const selectedAssetName = selectedAsset?.name
 
             return (
               <SectionCard
@@ -456,12 +458,10 @@ export default function PolicyNewPage() {
                         <PolicyAssetRemoteSelect
                           value={line.assetId}
                           usedAssetIds={usedAssetIds}
-                          initialOption={line.assetId && selectedAssetName
-                            ? { id: line.assetId, name: selectedAssetName, code: null }
-                            : undefined}
-                          onChange={(assetId, assetName) => {
-                            if (assetId && assetName) {
-                              setSelectedAssetNames((current) => ({ ...current, [assetId]: assetName }))
+                          initialOption={selectedAsset}
+                          onChange={(assetId, asset) => {
+                            if (assetId && asset) {
+                              setSelectedAssets((current) => ({ ...current, [assetId]: asset }))
                             }
                             updateLine(line.id, { assetId })
                           }}

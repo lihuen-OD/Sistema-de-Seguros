@@ -7,6 +7,12 @@ export interface SearchableSelectOption {
   value: string
   label: string
   sublabel?: string
+  /**
+   * Segunda línea opcional debajo del label (ej. identificadores reales de un
+   * activo). Se muestra en la lista y en el campo seleccionado; si no se pasa,
+   * la fila queda exactamente igual que antes (una sola línea).
+   */
+  detail?: string
   /** Texto adicional por el que se puede buscar (ej. patente, bien de uso) sin mostrarse en la fila. */
   keywords?: string
 }
@@ -112,6 +118,7 @@ export function SearchableSelect({
       (o) =>
         o.label.toLowerCase().includes(q) ||
         o.sublabel?.toLowerCase().includes(q) ||
+        o.detail?.toLowerCase().includes(q) ||
         o.keywords?.toLowerCase().includes(q),
     )
   }, [onSearchChange, options, query])
@@ -194,16 +201,26 @@ export function SearchableSelect({
           disabled && 'bg-slate-50 text-slate-500 cursor-not-allowed',
         )}
       >
-        <span className={clsx('min-w-0 truncate', selected ? 'text-slate-800' : 'text-slate-400')}>
-          {selected ? (
-            <>
-              {selected.label}
-              {selected.sublabel && <span className="text-slate-400"> — {selected.sublabel}</span>}
-            </>
-          ) : (
-            placeholder
-          )}
-        </span>
+        {selected?.detail ? (
+          <span className="min-w-0 flex flex-col">
+            <span className="flex items-baseline gap-1.5 min-w-0">
+              <span className="truncate text-slate-800" title={selected.label}>{selected.label}</span>
+              {selected.sublabel && <span className="flex-shrink-0 text-xs text-slate-400">({selected.sublabel})</span>}
+            </span>
+            <span className="truncate text-xs text-slate-500" title={selected.detail}>{selected.detail}</span>
+          </span>
+        ) : (
+          <span className={clsx('min-w-0 truncate', selected ? 'text-slate-800' : 'text-slate-400')}>
+            {selected ? (
+              <>
+                {selected.label}
+                {selected.sublabel && <span className="text-slate-400"> — {selected.sublabel}</span>}
+              </>
+            ) : (
+              placeholder
+            )}
+          </span>
+        )}
         <span className="flex items-center gap-1 flex-shrink-0">
           {selected && !disabled && (
             <span
@@ -269,10 +286,25 @@ export function SearchableSelect({
                           isSelected ? 'bg-brand-50 text-brand-800 font-medium' : isHighlighted ? 'bg-slate-100 text-slate-800' : 'text-slate-700 hover:bg-slate-50',
                         )}
                       >
-                        <span className="truncate">
-                          {o.label}
-                          {o.sublabel && <span className={clsx('ml-1.5 text-xs', isSelected ? 'text-brand-500' : 'text-slate-400')}>({o.sublabel})</span>}
-                        </span>
+                        {o.detail ? (
+                          <span className="min-w-0 flex flex-col">
+                            <span className="flex items-baseline gap-1.5 min-w-0">
+                              <span className="truncate" title={o.label}>{o.label}</span>
+                              {o.sublabel && <span className={clsx('flex-shrink-0 text-xs', isSelected ? 'text-brand-500' : 'text-slate-400')}>({o.sublabel})</span>}
+                            </span>
+                            <span
+                              className={clsx('truncate text-xs font-normal', isSelected ? 'text-brand-600' : 'text-slate-500')}
+                              title={o.detail}
+                            >
+                              {o.detail}
+                            </span>
+                          </span>
+                        ) : (
+                          <span className="truncate">
+                            {o.label}
+                            {o.sublabel && <span className={clsx('ml-1.5 text-xs', isSelected ? 'text-brand-500' : 'text-slate-400')}>({o.sublabel})</span>}
+                          </span>
+                        )}
                       </button>
                     )
                   })
